@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Cash Register</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+body { font-family: Arial; background: #f4f4f4; margin: 0; }
+
+.container { max-width: 900px; margin: auto; padding: 20px; }
+
+h1 { text-align: center; }
+
+.entry-box {
+    background: white;
+    padding: 15px;
+    border-radius: 10px;
+    display: flex;
+    gap: 15px;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+input {
+    padding: 10px;
+    font-size: 16px;
+    border-radius: 6px;
+    border: 1px solid #ccc;
+}
+
+button {
+    padding: 8px 12px;
+    border: none;
+    border-radius: 6px;
+    color: white;
+    cursor: pointer;
+}
+
+.sale-btn { background: green; }
+.cashout-btn { background: red; }
+.mybtn { background: #333; }
+
+.staff-box {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+    justify-content: center;
+}
+
+.staff-box button {
+    background: #ddd;
+    color: black;
+}
+
+.staff-box button.active {
+    background: green;
+    color: white;
+}
+
+table {
+    width: 100%;
+    margin-top: 20px;
+    border-collapse: collapse;
+    background: white;
+}
+
+th, td {
+    padding: 10px;
+    text-align: center;
+    border-bottom: 1px solid #ddd;
+}
+
+th { background: #333; color: white; }
+
+.summary {
+    margin-top: 20px;
+    text-align: center;
+    font-size: 18px;
+}
+
+.delete-btn { background: red; }
+
+.denomination {
+    background: white;
+    margin-top: 20px;
+    padding: 15px;
+    border-radius: 10px;
+}
+
+.deno-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<h1>💰 Cash Register</h1>
+
+<div class="entry-box">
+<input type="date" id="entryDate">
+
+<div class="staff-box">
+    <button onclick="selectStaff('Rokad', this)">Rokad</button>
+    <button onclick="selectStaff('Arpit', this)">Arpit</button>
+    <button onclick="selectStaff('Raheem', this)">Raheem</button>
+    <button onclick="selectStaff('Chaccha', this)">Chaccha</button>
+    <button onclick="selectStaff('Ayaz', this)">Ayaz</button>
+    <button onclick="selectStaff('Gaurav', this)">Gaurav</button>
+</div>
+
+<input type="hidden" id="staff">
+<input type="number" id="amount" placeholder="Amount ₹">
+<input type="text" id="reason" placeholder="Reason (Expense)">
+
+<button class="sale-btn" onclick="addEntry('sale')">➕ Sale</button>
+<button class="cashout-btn" onclick="addEntry('cashout')">➖ Expense</button>
+</div>
+
+<table>
+<thead>
+<tr>
+<th>Date</th>
+<th>Time</th>
+<th>Type</th>
+<th>Staff / Reason</th>
+<th>Amount</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody id="tableBody"></tbody>
+</table>
+
+<div class="summary">
+💰 Sales: ₹ <span id="sales">0</span> |
+💸 Cash Out: ₹ <span id="cashout">0</span> |
+🧾 Balance: ₹ <span id="balance">0</span>
+</div>
+
+<div class="summary">
+<button class="mybtn" onclick="downloadPDF()">Download PDF</button>
+<button class="mybtn" onclick="resetTable()">Reset Entries</button>
+</div>
+
+<div class="denomination">
+<h3>💵 Cash Denomination</h3>
+
+<div class="deno-grid">
+<div>₹500 x <input type="number" id="d500" value="0" oninput="calculateCash()"></div>
+<div>₹200 x <input type="number" id="d200" value="0" oninput="calculateCash()"></div>
+<div>₹100 x <input type="number" id="d100" value="0" oninput="calculateCash()"></div>
+<div>₹50 x <input type="number" id="d50" value="0" oninput="calculateCash()"></div>
+<div>₹20 x <input type="number" id="d20" value="0" oninput="calculateCash()"></div>
+<div>₹10 x <input type="number" id="d10" value="0" oninput="calculateCash()"></div>
+</div>
+
+<div class="summary">
+🧾 Cash in Hand: ₹ <span id="cashTotal">0</span>
+</div>
+
+<div class="summary">
+<button class="mybtn" onclick="resetDenomination()">Reset Cash</button>
+</div>
+</div>
+
+</div>
+
+<script>
+let entries = JSON.parse(localStorage.getItem("cashEntries")) || [];
+let totalSales = 0;
+let totalCashOut = 0;
+
+window.onload = () => {
+    document.getElementById("entryDate").valueAsDate = new Date();
+    renderTable();
+};
+
+function selectStaff(name, el) {
+    document.getElementById("staff").value = name;
+
+    document.querySelectorAll(".staff-box button").forEach(btn => {
+        btn.classList.remove("active");
+    });
+
+    el.classList.add("active");
+}
+
+function addEntry(type) {
+    let date = document.getElementById("entryDate").value;
+    let staff = document.getElementById("staff").value;
+    let amountInput = document.getElementById("amount");
+    let reasonInput = document.getElementById("reason");
+
+    let amount = amountInput.value;
+    let reason = reasonInput.value;
+
+    if (!date) return alert("Select date");
+    if (!amount) return alert("Enter amount");
+
+    if (type === "sale" && !staff) return alert("Select staff");
+    if (type === "cashout" && !reason) return alert("Enter reason");
+
+    let entry = {
+        date,
+        time: new Date().toLocaleTimeString(),
+        type: type === "sale" ? "Sale" : "Cash Out",
+        person: type === "sale" ? staff : reason,
+        amount: parseFloat(amount)
+    };
+
+    entries.push(entry);
+    localStorage.setItem("cashEntries", JSON.stringify(entries));
+
+    renderTable();
+
+    amountInput.value = "";
+    reasonInput.value = "";
+}
+
+function renderTable() {
+    let table = document.getElementById("tableBody");
+    table.innerHTML = "";
+
+    totalSales = 0;
+    totalCashOut = 0;
+
+    entries.forEach((e, index) => {
+        let row = table.insertRow();
+
+        row.insertCell(0).innerText = e.date;
+        row.insertCell(1).innerText = e.time;
+        row.insertCell(2).innerText = e.type;
+        row.insertCell(3).innerText = e.person;
+        row.insertCell(4).innerText = "₹ " + e.amount;
+
+        let action = row.insertCell(5);
+        action.innerHTML = `<button class="delete-btn" onclick="deleteEntry(${index})">🗑️</button>`;
+
+        if (e.type === "Sale") totalSales += e.amount;
+        else totalCashOut += e.amount;
+    });
+
+    updateTotals();
+}
+
+function deleteEntry(index) {
+    entries.splice(index, 1);
+    localStorage.setItem("cashEntries", JSON.stringify(entries));
+    renderTable();
+}
+
+function updateTotals() {
+    document.getElementById("sales").innerText = totalSales;
+    document.getElementById("cashout").innerText = totalCashOut;
+    document.getElementById("balance").innerText = totalSales - totalCashOut;
+}
+
+function calculateCash() {
+    let total =
+        d500.value * 500 + d200.value * 200 + d100.value * 100 +
+        d50.value * 50 + d20.value * 20 + d10.value * 10;
+
+    document.getElementById("cashTotal").innerText = total;
+}
+
+function resetDenomination() {
+    document.querySelectorAll(".deno-grid input").forEach(i => i.value = 0);
+    document.getElementById("cashTotal").innerText = 0;
+}
+
+function resetTable() {
+    entries = [];
+    localStorage.removeItem("cashEntries");
+    renderTable();
+}
+
+async function downloadPDF() {
+    const { jsPDF } = window.jspdf;
+    let doc = new jsPDF();
+
+    doc.text("Cash Register Report", 20, 20);
+
+    let y = 30;
+
+    entries.forEach(e => {
+        doc.text(`${e.date} | ${e.time} | ${e.type} | ${e.person} | ₹${e.amount}`, 10, y);
+        y += 10;
+    });
+
+    y += 10;
+    doc.text(`Total Sales: ₹${totalSales}`, 10, y);
+    y += 10;
+    doc.text(`Total Expense: ₹${totalCashOut}`, 10, y);
+    y += 10;
+    doc.text(`Balance: ₹${totalSales - totalCashOut}`, 10, y);
+
+    doc.save("cash-report.pdf");
+}
+
+document.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+        let staff = document.getElementById("staff").value;
+        let reason = document.getElementById("reason").value;
+
+        if (staff) addEntry("sale");
+        else if (reason) addEntry("cashout");
+        else alert("Select staff or enter reason");
+    }
+});
+</script>
+
+</body>
+</html>
